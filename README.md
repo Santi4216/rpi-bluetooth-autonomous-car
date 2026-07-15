@@ -41,6 +41,8 @@ If no Bluetooth command is received for `TIEMPO_ESPERA` seconds, the autonomous 
 python3 -m pip install -r requirements.txt
 ```
 
+This project relies on `adafruit-blinka` for `board` and `busio`, so do not install those modules separately.
+
 3. Pair the phone with the Raspberry Pi using the Bluetooth settings or `bluetoothctl`.
 4. Open a serial Bluetooth terminal app on the phone, connect to the Raspberry Pi, and send single-character commands.
 
@@ -129,6 +131,8 @@ Si no llega un comando Bluetooth durante `TIEMPO_ESPERA` segundos, el modo autó
 ```bash
 python3 -m pip install -r requirements.txt
 ```
+
+Este proyecto usa `adafruit-blinka` para `board` y `busio`, así que no instales esos módulos por separado.
 
 3. Empareja el celular con la Raspberry Pi desde la configuración Bluetooth o con `bluetoothctl`.
 4. Abre una app de terminal Bluetooth serial en el celular, conéctate a la Raspberry Pi y envía comandos de un solo carácter.
