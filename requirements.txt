@@ -1,0 +1,5 @@
+RPi.GPIO
+adafruit-circuitpython-vl53l0x
+pybluez
+board
+busio
