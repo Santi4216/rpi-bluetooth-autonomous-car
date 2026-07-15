@@ -69,7 +69,21 @@ README.md
 LICENSE
 .gitignore
 assets/
+tests/
 ```
+
+### Testing
+These scripts let you verify each subsystem independently before running the full rover program.
+
+Run them from the project root with:
+
+```bash
+python tests/motor_test.py
+python tests/servo_test.py
+python tests/distance_sensors_test.py
+```
+
+Use `motor_test.py` to check the four motors, `servo_test.py` to confirm the servo sweep, and `distance_sensors_test.py` to validate both the rear HC-SR04 and the front VL53L0X.
 
 ### Photos
 Photos and demo video coming soon.
@@ -144,7 +158,21 @@ README.md
 LICENSE
 .gitignore
 assets/
+tests/
 ```
+
+### Testing
+Estos scripts permiten verificar cada subsistema por separado antes de ejecutar el programa completo del rover.
+
+Ejecuta los diagnósticos desde la raíz del proyecto con:
+
+```bash
+python tests/motor_test.py
+python tests/servo_test.py
+python tests/distance_sensors_test.py
+```
+
+Usa `motor_test.py` para comprobar los cuatro motores, `servo_test.py` para confirmar el barrido del servo y `distance_sensors_test.py` para validar tanto el HC-SR04 trasero como el VL53L0X frontal.
 
 ### Fotos
 Photos and demo video coming soon.
