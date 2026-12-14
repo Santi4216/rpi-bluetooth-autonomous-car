@@ -8,6 +8,16 @@ A Raspberry Pi Zero 2 W drives four DC motors through two L298N drivers. The car
 
 **Context:** This was the integrated project of the *Microcontrollers and Laboratory* course (embedded systems) at Universidad Militar Nueva Granada, and my first hands-on project with embedded hardware. I designed, built and programmed it on my own.
 
+## Photos and demo
+
+The original v1.0 build on the real car (recorded before the v2.0 revision). The chassis, wiring and electronics were assembled by hand.
+
+![The car](assets/rover-photo.jpg)
+
+Autonomous obstacle-avoidance mode (click the animation to watch the full video):
+
+[![Autonomous obstacle avoidance](assets/rover-demo.gif)](assets/rover-demo.mp4)
+
 ## Hardware
 
 - Raspberry Pi Zero 2 W
@@ -136,6 +146,7 @@ What it cannot show: real motor behavior, sensor noise, Bluetooth range and pair
 ├── config.py              # Pins, thresholds, speeds and timings
 ├── diagnostics/           # Hardware check scripts (run on the Raspberry Pi)
 ├── tests/                 # Simulated-hardware test suite (run anywhere)
+├── assets/                # Photo and demo video of the original build
 ├── requirements.txt
 ├── CHANGELOG.md           # What changed between v1.0 (original) and v2.0
 ├── LICENSE
