@@ -12,7 +12,7 @@ A Raspberry Pi Zero 2 W drives four DC motors through two L298N drivers. The car
 
 The original v1.0 build on the real car (recorded before the v2.0 revision). The chassis, wiring and electronics were assembled by hand.
 
-![The car](assets/rover-photo.jpg)
+<img src="assets/rover-photo.jpg" alt="The car" width="450">
 
 Autonomous obstacle-avoidance mode (click the animation to watch the full video):
 
