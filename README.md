@@ -1,13 +1,15 @@
 # rpi-bluetooth-autonomous-car
 
-4WD robotic car for Raspberry Pi Zero 2 W with dual control: Bluetooth commands from a serial terminal app and an autonomous obstacle-avoidance mode.
+4WD robotic car for the Raspberry Pi Zero 2 W with two control modes: manual driving with Bluetooth commands from a phone, and an autonomous obstacle-avoidance mode.
 
-## English
+## Overview
 
-### Overview
-This project is a 4WD robotic car controlled by a Raspberry Pi Zero 2 W. It combines manual Bluetooth control through a terminal-style serial app with an autonomous mode that scans the environment and avoids obstacles.
+A Raspberry Pi Zero 2 W drives four DC motors through two L298N drivers. The car accepts one-character commands from any Bluetooth serial terminal app. When no command arrives for a few seconds it switches to autonomous mode: a servo sweeps a time-of-flight sensor across three angles, and the car drives toward free space, turns, or backs up when it is boxed in. Any new Bluetooth command takes control back.
 
-### Hardware
+**Context:** This was the integrated project of the *Microcontrollers and Laboratory* course (embedded systems) at Universidad Militar Nueva Granada, and my first hands-on project with embedded hardware. I designed, built and programmed it on my own.
+
+## Hardware
+
 - Raspberry Pi Zero 2 W
 - 2x L298N motor drivers, each one controlling 2 DC motors
 - 4x DC motors
@@ -17,169 +19,141 @@ This project is a 4WD robotic car controlled by a Raspberry Pi Zero 2 W. It comb
 - Separate lithium battery for the motors
 - Separate battery for the Raspberry Pi
 
-### How the Autonomous Mode Works
-The servo sweeps the VL53L0X at 45°, 90°, and 135°. Based on the measured distances, the rover decides whether to move forward, turn left, turn right, or fall back to reverse-by-steps logic when no path is clear. The rear HC-SR04 is used as a safety check during reverse movement.
+### Wiring (BCM numbering, as defined in `config.py`)
 
-### How Bluetooth Control Works
-The car uses an SPP Bluetooth profile through PyBluez. It accepts one-character commands from any Bluetooth serial terminal app on a phone, such as Serial Bluetooth Terminal on Android.
+| Motor | IN1 | IN2 | PWM enable |
+|-------|-----|-----|------------|
+| 1 | GPIO 17 | GPIO 18 | GPIO 13 (`ENA`) |
+| 2 | GPIO 22 | GPIO 23 | GPIO 19 (`ENB`) |
+| 3 | GPIO 24 | GPIO 25 | GPIO 12 (`ENA_2`) |
+| 4 | GPIO 5 | GPIO 6 | GPIO 16 (`ENB_2`) |
 
-Commands:
-- `F` forward
-- `B` backward
-- `L` left
-- `R` right
-- `S` stop
+| Device | Connection |
+|--------|------------|
+| HC-SR04 (rear) | Trigger GPIO 26, Echo GPIO 20 |
+| Servo | Signal GPIO 21 |
+| VL53L0X (front) | I2C bus (SDA and SCL pins of the Raspberry Pi) |
 
-### How Both Modes Coexist
-If no Bluetooth command is received for `TIEMPO_ESPERA` seconds, the autonomous mode starts automatically. Any received Bluetooth command resets the timer.
+## How it works
 
-### Installation and Requirements
-1. Install Python 3 and the system Bluetooth tools on Raspberry Pi OS.
-2. Clone the repository and install dependencies:
+### Autonomous mode
+
+1. The servo points the VL53L0X at 45°, 90° and 135° and reads a distance at each angle, then returns to 90° so the sensor looks ahead.
+2. The next maneuver depends on the distance straight ahead (90°):
+   - more than 80 cm: drive forward at normal autonomous speed,
+   - more than 40 cm: drive forward slowly,
+   - otherwise: turn toward the side (45° is left, 135° is right) with the largest distance of at least 60 cm,
+   - if no angle reads at least 60 cm: back up in short steps (at most 4) while the way ahead stays blocked and the rear HC-SR04 reads at least 20 cm, then turn in place in a random direction.
+3. If a distance sensor fails, the car **stops and logs a warning** instead of guessing: with the front sensor missing it stays still in autonomous mode, and it does not reverse without a rear reading. Bluetooth control keeps working.
+
+All distances, speeds and durations are listed in `config.py`.
+
+### Bluetooth control
+
+The car opens an RFCOMM (serial) server with PyBluez and accepts single-character commands from any Bluetooth serial terminal app, such as Serial Bluetooth Terminal on Android:
+
+| Command | Action |
+|---------|--------|
+| `F` | forward |
+| `B` | backward |
+| `L` | turn left |
+| `R` | turn right |
+| `S` | stop |
+
+Each movement command runs for one second and then stops. Letters are case-insensitive, line endings are ignored, and several letters in one message (for example `FF`) run one after the other.
+
+### How both modes coexist
+
+If no valid Bluetooth command arrives for `IDLE_TIMEOUT_S` seconds (3 by default), autonomous mode starts. A valid command pauses it again. A lock ensures only one mode drives the motors at a time, and the autonomous mode checks before each maneuver that no manual command has arrived in the meantime.
+
+## Installation and usage
+
+1. Install Python 3 and the Bluetooth tools on Raspberry Pi OS.
+2. Clone the repository and install the dependencies:
+
+   ```bash
+   python3 -m pip install -r requirements.txt
+   ```
+
+   The project relies on `adafruit-blinka` for `board` and `busio`, so do not install those modules separately.
+3. Pair the phone with the Raspberry Pi from the Bluetooth settings or with `bluetoothctl`:
+
+   ```bash
+   bluetoothctl
+   power on
+   agent on
+   default-agent
+   scan on
+   pair <PHONE_MAC>
+   trust <PHONE_MAC>
+   connect <PHONE_MAC>
+   ```
+4. Run the rover (start with the wheels off the ground the first time):
+
+   ```bash
+   python3 rover.py
+   ```
+5. Open the serial Bluetooth terminal app on the phone, connect to the Raspberry Pi and send commands. Press `Ctrl+C` on the Pi to stop; the motors are stopped and the GPIO pins released.
+
+## Hardware diagnostics
+
+These scripts check each subsystem on its own before running the full rover. Run them on the Raspberry Pi from any folder:
 
 ```bash
-python3 -m pip install -r requirements.txt
+python3 diagnostics/motor_check.py             # four motors forward and backward (wheels off the ground)
+python3 diagnostics/servo_check.py             # servo sweep from 0° to 180° and back
+python3 diagnostics/distance_sensors_check.py  # rear HC-SR04 and front VL53L0X readings
 ```
 
-This project relies on `adafruit-blinka` for `board` and `busio`, so do not install those modules separately.
+## Testing without hardware
 
-3. Pair the phone with the Raspberry Pi using the Bluetooth settings or `bluetoothctl`.
-4. Open a serial Bluetooth terminal app on the phone, connect to the Raspberry Pi, and send single-character commands.
-
-Suggested pairing flow with `bluetoothctl`:
+The `tests/` folder holds an automated suite that runs on any computer, with no Raspberry Pi, sensors or Bluetooth adapter. It replaces `RPi.GPIO`, the VL53L0X driver and PyBluez with simulated versions, so it is a useful way to test the logic without depending on the physical car.
 
 ```bash
-bluetoothctl
-power on
-agent on
-default-agent
-scan on
-pair <PHONE_MAC>
-trust <PHONE_MAC>
-connect <PHONE_MAC>
+python3 -m unittest discover -s tests -v
 ```
 
-### My Individual Contribution
-This project was created 100% individually.
+It checks, among other things:
 
-### Repository Structure
+- the motor pin patterns for forward, backward and both turns, against the patterns produced by the original code that ran on the car,
+- the navigation decisions for every front distance and for both sides,
+- the HC-SR04 timing, including an unplugged sensor, and the VL53L0X conversion,
+- that a failed or missing sensor stops the car instead of moving it,
+- Bluetooth parsing, including invalid bytes and batched commands,
+- that Bluetooth and autonomous commands never drive the motors at the same time,
+- a clean shutdown when initialization fails or the user presses `Ctrl+C`.
+
+What it cannot show: real motor behavior, sensor noise, Bluetooth range and pairing, or battery and wiring problems. Those need the physical car.
+
+## Repository structure
+
 ```text
-rover.py
-config.py
-requirements.txt
-README.md
-LICENSE
-.gitignore
-assets/
-tests/
+.
+├── rover.py               # Entry point: Rover class (manual + autonomous modes) and main()
+├── bluetooth_control.py   # Bluetooth RFCOMM server and command parsing
+├── navigation.py          # Pure decision functions (no hardware access)
+├── hardware.py            # Drivetrain, Servo, RearSonar and FrontSensor classes
+├── config.py              # Pins, thresholds, speeds and timings
+├── diagnostics/           # Hardware check scripts (run on the Raspberry Pi)
+├── tests/                 # Simulated-hardware test suite (run anywhere)
+├── requirements.txt
+├── CHANGELOG.md           # What changed between v1.0 (original) and v2.0
+├── LICENSE
+└── README.md
 ```
 
-### Testing
-These scripts let you verify each subsystem independently before running the full rover program.
+## Status and known limitations
 
-Run them from the project root with:
+- The original version of this car was built and run on the real hardware and is preserved in the `v1.0-original` tag. See [CHANGELOG.md](CHANGELOG.md) for what changed. This revision (English code and documentation, error handling, tests) has been verified **with simulated hardware only**; it has not been run on the car yet.
+- Behavior changes in this revision: the car stops when a distance sensor fails (it used to treat a failed front sensor as an obstacle at 0 cm and back up), the servo faces forward after every scan, autonomous driving in open space uses `SPEED_OPEN_SPACE` (40 %) instead of the slow speed (30 %), and one lock coordinates the two modes.
+- Between 40 and 60 cm of free space ahead the car still drives forward slowly even when no side is clear, and only turns or reverses below 40 cm.
+- The Bluetooth server uses a dynamically assigned RFCOMM channel and does not register a service record. It works with the phone app used during development, but other apps may need the channel to be configured.
+- There are no side or front-corner sensors, so obstacles outside the three scanned angles are not seen.
 
-```bash
-python tests/motor_test.py
-python tests/servo_test.py
-python tests/distance_sensors_test.py
-```
+## Author and individual contribution
 
-Use `motor_test.py` to check the four motors, `servo_test.py` to confirm the servo sweep, and `distance_sensors_test.py` to validate both the rear HC-SR04 and the front VL53L0X.
+Built and programmed entirely by David Santiago García Suárez: the construction and wiring of the car and all of the software.
 
-### Photos
-Photos and demo video coming soon.
+## License
 
-### License
-MIT License.
-
-## Español
-
-### Descripción general
-Este proyecto es un carro robótico 4WD controlado por una Raspberry Pi Zero 2 W. Combina control manual por Bluetooth mediante una app tipo terminal serial con un modo autónomo que escanea el entorno y evita obstáculos.
-
-### Hardware
-- Raspberry Pi Zero 2 W
-- 2x drivers L298N, cada uno controlando 2 motores DC
-- 4x motores DC
-- Sensor ultrasónico HC-SR04 montado en la parte trasera
-- Sensor ToF VL53L0X montado al frente sobre un micro servo
-- Chasis impreso en 3D
-- Batería de litio separada para los motores
-- Batería separada para la Raspberry Pi
-
-### Cómo funciona el modo autónomo
-El servo barre el VL53L0X en 45°, 90° y 135°. Según las distancias detectadas, el rover decide avanzar, girar a la izquierda, girar a la derecha o ejecutar una lógica de retroceso por pasos cuando no hay ruta libre. El HC-SR04 trasero se usa como verificación de seguridad durante la reversa.
-
-### Cómo funciona el control Bluetooth
-El carro usa un perfil SPP por Bluetooth mediante PyBluez. Acepta comandos de un solo carácter desde cualquier app de terminal Bluetooth serial en el celular, como Serial Bluetooth Terminal en Android.
-
-Comandos:
-- `F` avanzar
-- `B` retroceder
-- `L` izquierda
-- `R` derecha
-- `S` detener
-
-### Cómo coexisten ambos modos
-Si no llega un comando Bluetooth durante `TIEMPO_ESPERA` segundos, el modo autónomo se activa automáticamente. Cualquier comando recibido reinicia el temporizador.
-
-### Instalación y requisitos
-1. Instala Python 3 y las herramientas de Bluetooth del sistema en Raspberry Pi OS.
-2. Clona el repositorio e instala las dependencias:
-
-```bash
-python3 -m pip install -r requirements.txt
-```
-
-Este proyecto usa `adafruit-blinka` para `board` y `busio`, así que no instales esos módulos por separado.
-
-3. Empareja el celular con la Raspberry Pi desde la configuración Bluetooth o con `bluetoothctl`.
-4. Abre una app de terminal Bluetooth serial en el celular, conéctate a la Raspberry Pi y envía comandos de un solo carácter.
-
-Flujo sugerido con `bluetoothctl`:
-
-```bash
-bluetoothctl
-power on
-agent on
-default-agent
-scan on
-pair <PHONE_MAC>
-trust <PHONE_MAC>
-connect <PHONE_MAC>
-```
-
-### Mi contribución individual
-Este proyecto fue realizado 100% de forma individual.
-
-### Estructura del repositorio
-```text
-rover.py
-config.py
-requirements.txt
-README.md
-LICENSE
-.gitignore
-assets/
-tests/
-```
-
-### Testing
-Estos scripts permiten verificar cada subsistema por separado antes de ejecutar el programa completo del rover.
-
-Ejecuta los diagnósticos desde la raíz del proyecto con:
-
-```bash
-python tests/motor_test.py
-python tests/servo_test.py
-python tests/distance_sensors_test.py
-```
-
-Usa `motor_test.py` para comprobar los cuatro motores, `servo_test.py` para confirmar el barrido del servo y `distance_sensors_test.py` para validar tanto el HC-SR04 trasero como el VL53L0X frontal.
-
-### Fotos
-Photos and demo video coming soon.
-
-### Licencia
-Licencia MIT.
+Released under the MIT License (see [LICENSE](LICENSE)).
